@@ -2028,7 +2028,10 @@ export function apply(ctx, config) {
 
   const persistConfigPatch = async (patch) => {
     const editor = ctx.get('configEditor')
-    const entry = editor?.entries?.().find((row) => ctx.fiber ? row.fiber === ctx.fiber : row.options.id === name)
+    const fiber = ctx.fiber
+    const entry = editor?.entries?.().find((row) => fiber
+      ? row === fiber.entry || row.fiber === fiber
+      : row.options.id === name)
     if (!entry || !editor.edit) throw new Error('config-persistence-unavailable')
     const before = structuredClone(entry.options.config ?? {})
     const saved = { ...before, ...patch }
