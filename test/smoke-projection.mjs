@@ -67,19 +67,20 @@ assert.equal(resolveModelPrice({ currency: 'CNY' }, 'deepseek-v4-pro', proWellAf
 assert.equal(officialV4ConfigPrices('CNY', proWellAfter)['deepseek-v4-pro'].cacheMiss, 9, 'built-in defaults must not advertise V4.1 Flash prices for V4 Pro')
 assert.ok(flashCutoff < proWellAfter, 'the flash cutoff still precedes later timestamps')
 
-assert.deepEqual(HOLIDAY_CALENDAR.years, [2026])
-for (const date of ['2026-09-25', '2026-10-01', '2026-10-07']) {
+assert.deepEqual(HOLIDAY_CALENDAR.years, [2026, 2027])
+for (const date of ['2026-09-25', '2026-10-01', '2026-10-07', '2027-01-01', '2027-02-05', '2027-02-12', '2027-06-09', '2027-09-15', '2027-10-01']) {
   for (const hour of ['09', '11', '14', '17']) {
     const time = Date.parse(`${date}T${hour}:00:00+08:00`)
     assert.equal(isPeakBeijing(time), false, `${date} must be off-peak throughout the holiday`)
     assert.equal(resolveModelPrice({ currency: 'CNY' }, 'deepseek-v4-pro', time).cacheMiss, 4.5)
   }
 }
-for (const date of ['2026-09-20', '2026-10-10']) {
+for (const date of ['2026-09-20', '2026-10-10', '2027-01-31', '2027-02-14', '2027-05-08', '2027-09-26', '2027-10-09']) {
   assert.equal(isPeakBeijing(Date.parse(`${date}T10:00:00+08:00`)), false, 'make-up work weekends must remain off-peak')
 }
 for (const [time, peak] of [['08:59:59', false], ['09:00:00', true], ['12:00:00', false], ['14:00:00', true], ['18:00:00', false]]) {
   assert.equal(isPeakBeijing(Date.parse(`2026-10-08T${time}+08:00`)), peak)
+  assert.equal(isPeakBeijing(Date.parse(`2027-10-08T${time}+08:00`)), peak)
 }
 assert.equal(isPeakBeijing(Date.parse('2026-10-08T00:30:00Z')), false, 'use Beijing time rather than UTC')
 assert.equal(isPeakBeijing(NaN), false)

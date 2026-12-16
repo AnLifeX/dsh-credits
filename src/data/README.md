@@ -1,6 +1,7 @@
 # 中国节假日数据
 
-`holidays-2026.json` 原样取自 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，固定版本 `dcecbce230a57639cc8967ec9e2465e744880fd8`，2026-10-08 核对。
+- `holidays-2026.json` 原样取自 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，固定版本 `dcecbce230a57639cc8967ec9e2465e744880fd8`，2026-10-08 核对。
+- `holidays-2027.json` 原样取自 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，固定版本 `a91748e8d6dd21ede3728a2f5bbb16e3a30daf6e`，2026-12-16 核对（对应国办发明电〔2026〕10号）。
 
 数据内 `papers` 保留国务院通知原文链接；`days` 列出放假及补班日期，普通日期由北京时间星期推导。上游 MIT 许可证保留在 `holiday-cn-LICENSE`。
 

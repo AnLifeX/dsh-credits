@@ -1293,7 +1293,7 @@ assert.ok(customYaml.includes('providerPrices: ' + JSON.stringify(customConfig.p
 assert.ok(customYaml.includes(JSON.stringify(customRate.schedules)), 'YAML export must retain price periods')
 console.log('PROVIDER / SCHEDULE / TINY COST CLIENT TEST PASSED')
 await accountHelpers.refresh()
-for (let day = Date.parse('2026-01-01T00:00:00Z'); day < Date.parse('2027-01-01T00:00:00Z'); day += 86400000) {
+for (let day = Date.parse('2026-01-01T00:00:00Z'); day < Date.parse('2028-01-01T00:00:00Z'); day += 86400000) {
   for (const hour of [0, 1, 3, 4, 6, 9, 10, 16]) {
     const time = day + hour * 3600000
     assert.equal(accountHelpers.isPeakBeijing(time), isPeakBeijing(time), `client/host tariff mismatch at ${new Date(time).toISOString()}`)
@@ -1301,6 +1301,8 @@ for (let day = Date.parse('2026-01-01T00:00:00Z'); day < Date.parse('2027-01-01T
 }
 assert.equal(accountHelpers.officialRateFor('deepseek-v4-pro', 'CNY', Date.parse('2026-10-01T10:00:00+08:00')).cacheMiss, 4.5)
 assert.equal(accountHelpers.officialRateFor('deepseek-v4-pro', 'CNY', Date.parse('2026-10-08T10:00:00+08:00')).cacheMiss, 9)
+assert.equal(accountHelpers.officialRateFor('deepseek-v4-pro', 'CNY', Date.parse('2027-02-08T10:00:00+08:00')).cacheMiss, 4.5)
+assert.equal(accountHelpers.officialRateFor('deepseek-v4-pro', 'CNY', Date.parse('2027-02-15T10:00:00+08:00')).cacheMiss, 9)
 console.log('HOLIDAY CLIENT / HOST PRICING PARITY PASSED')
 const signedOutView = accountHelpers.mergeQuotaView({
   kind: 'balance', ok: true, isAvailable: true,

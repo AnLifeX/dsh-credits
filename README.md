@@ -413,7 +413,7 @@ OpenCode Go 供应商绑定的密钥解析顺序：DSH 供应商配置的凭证�
 | `POST /query-credits/config` | 保存配置并立即生效 |
 | `POST /query-credits/test-connection` | 使用当前供应商草稿测试模板或自定义 HTTP，并返回可选字段或脱敏后的错误诊断 |
 
-节假日日历目前覆盖 **2026 年**，复用 `NateScarlet/holiday-cn` 的年度 JSON，保留国务院通知来源和 MIT 许可证。仅使用内置数据，不自动联网更新；新增年度或调整计费政策时手动更新，具体步骤见 [日历维护说明](src/data/README.md)。未收录年份仅按星期判断，节假日估算可能偏高。
+节假日日历目前覆盖 **2026–2027 年**，复用 `NateScarlet/holiday-cn` 的年度 JSON，保留国务院通知来源和 MIT 许可证。仅使用内置数据，不自动联网更新；新增年度或调整计费政策时手动更新，具体步骤见 [日历维护说明](src/data/README.md)。未收录年份仅按星期判断，节假日估算可能偏高。
 
 本会话花费由 `queryCreditsCost` 投影折叠 Session v2 的 `assistant/message` / `assistant/attempt` settlement（每笔带事件时间），重试产生的实际用量也会计入，并按该笔发生时的北京时间峰谷价计价；前端切货币时仍按各自行情重算，不会用“此刻”的单价覆盖早上的高峰用量。TPS 由 `liveTokenUsage` 计算：从 settlement 压缩流还原“首个输出 token → 最后一个输出 token”的时间窗，配合 provider 精确 usage 得到该步平均输出速度。当前步尚未算出时沿用上一步的数值并置为斜体，本步结算后换成新值并恢复正体。累计消耗同样计入失败与重试尝试、按事件时间计价，并落盘到 `$DSH_HOME/storages/dsh-credits-spend.json`。胶囊位置和所选时间范围记在浏览器 `localStorage`。
 

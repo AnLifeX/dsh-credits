@@ -15,9 +15,10 @@
  */
 
 import calendar2026 from './data/holidays-2026.json' with { type: 'json' }
+import calendar2027 from './data/holidays-2027.json' with { type: 'json' }
 
 // 手动更新年度文件；前端通过额度响应复用这份日历，不另存一份日期表。
-const calendars = [calendar2026]
+const calendars = [calendar2026, calendar2027]
 export const HOLIDAY_CALENDAR = {
   years: calendars.map((calendar) => calendar.year),
   offDays: calendars.flatMap((calendar) => calendar.days.filter((day) => day.isOffDay).map((day) => day.date)),
