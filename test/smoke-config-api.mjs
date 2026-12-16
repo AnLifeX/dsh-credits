@@ -936,9 +936,12 @@ assert.equal(resGetConfig.data.config.showPopover, true)
   const price = { cacheHit: 0, cacheMiss: 0.2, output: 0 }
   const period = { ...price, from: '2026-08-01T00:00:00Z', to: '2026-09-01T00:00:00Z' }
   const savedPrices = { work: { custom: { ...price, schedules: [period] } } }
+  mockCtx.fiber = { entry: configEntry } // DSH 0.3：从 fiber 取得 Loader 条目。
   const saved = await invokeRoute('/query-credits/config', 'POST', { providerPrices: savedPrices, showTps: false })
   assert.equal(saved.data.ok, true)
   assert.deepEqual(configEntry.options.config.providerPrices, savedPrices)
+  mockCtx.fiber = {}
+  configEntry.fiber = mockCtx.fiber // 旧版 Cordis：继续匹配条目上的 fiber。
   const beforeRejectedSave = (await invokeRoute('/query-credits/config', 'GET')).data.config
   const durableBeforeFailure = structuredClone(configEntry.options.config)
   for (const invalid of [
