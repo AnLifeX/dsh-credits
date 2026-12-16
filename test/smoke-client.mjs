@@ -1115,6 +1115,21 @@ if (htmlFlags.includes('dshqb_popover')) throw new Error('hidden dock should not
 if (htmlFlags.includes('TPS 31.4 tok/s')) throw new Error('showTps=false should hide TPS')
 if (!htmlFlags.includes('dshqb_cap')) throw new Error('showCapsule=true should keep spend capsule')
 if (!htmlFlags.includes('dshqb_host')) throw new Error('capsule should use zero-size host when dock is hidden')
+const MockDocumentPortal = ({ children }) => ReactMock.createElement('div', { 'data-document-portal': '' }, children)
+const htmlPortaledHiddenDock = renderToStaticMarkup(ReactMock.createElement(FlagsComp, {
+  ...followProps,
+  useDocumentPortal: () => MockDocumentPortal,
+}))
+if (!htmlPortaledHiddenDock.includes('data-document-portal=""') || !htmlPortaledHiddenDock.includes('dshqb_cap')) {
+  throw new Error('DSH 0.3 useDocumentPortal must portal spend capsule when dock is hidden')
+}
+const htmlPortaledVisibleDock = renderToStaticMarkup(ReactMock.createElement(Comp, {
+  ...followProps,
+  useDocumentPortal: () => MockDocumentPortal,
+}))
+if (!htmlPortaledVisibleDock.includes('data-document-portal=""') || !htmlPortaledVisibleDock.includes('dshqb_cap')) {
+  throw new Error('DSH 0.3 useDocumentPortal must portal spend capsule out of composer seat')
+}
 console.log('DISPLAY FLAGS CLIENT SMOKE TEST PASSED')
 
 // ---------- 全局功能开关 ----------

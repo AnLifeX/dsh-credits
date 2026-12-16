@@ -3854,7 +3854,9 @@ window.__ModuleLoader__.load({
 			}, body);
 		});
 
-		const BalanceReadout = react.memo(function BalanceReadout({ useProjection, t, session, sessionId }) {
+		const useNoopPortal = () => null;
+		const BalanceReadout = react.memo(function BalanceReadout({ useProjection, useDocumentPortal, t, session, sessionId }) {
+			const DocumentPortal = (typeof useDocumentPortal === "function" ? useDocumentPortal : useNoopPortal)();
 			const rawCost = useProjection("queryCreditsCost");
 			const liveUsage = useProjection("liveTokenUsage");
 			const balance = react.useSyncExternalStore(balanceStore.subscribe, balanceStore.getSnapshot, balanceStore.getSnapshot);
@@ -4391,11 +4393,14 @@ window.__ModuleLoader__.load({
 				]);
 			}
 
-			const capsuleNode = showCapsule
-				? (showDock
-					? react.createElement(SpendCapsule, { t, key: "cap" })
-					: react.createElement("div", { className: "dshqb_host", key: "cap_host" }, react.createElement(SpendCapsule, { t })))
-				: null;
+			const capsuleBody = showCapsule ? react.createElement(SpendCapsule, { t, key: "cap" }) : null;
+			const capsuleNode = capsuleBody === null
+				? null
+				: (DocumentPortal
+					? react.createElement(DocumentPortal, { key: "cap_portal" }, capsuleBody)
+					: (showDock
+						? capsuleBody
+						: react.createElement("div", { className: "dshqb_host", key: "cap_host" }, capsuleBody)));
 
 			if (!showDock) {
 				return capsuleNode;
