@@ -421,6 +421,12 @@ OpenCode Go 供应商绑定的密钥解析顺序：DSH 供应商配置的凭证�
 
 ## 更新记录
 
+### 0.4.6
+
+- 适配 DSH `0.3.0`（含 `0.3.0-alpha.1` 起至 `0.3.0` 系列）：扩展兼容声明，兼容 `settings.describe()` 与异步 `sessionProjections.register()` 生命周期，并支持 DeepSeek `/anthropic` Base URL 的余额地址推导
+- 累计消耗胶囊在 DSH `0.3.0` 下通过 `useDocumentPortal` 挂载至顶层文档，避免 `.composerSeat` 合成层限制导致 `position: fixed` 定位偏移
+- 新增 2027 年中国法定节假日与调休补班日历（`src/data/holidays-2027.json`，来源于 `NateScarlet/holiday-cn` 收录的国办发明电〔2026〕10 号）
+
 ### 0.4.5
 
 - 插件详情页使用本地化自定义文档（`locale/zh.json` / `locale/en.json` 的 `meta.detail` 及 `locale/detail.zh.md`、`locale/detail.en.md`），不再回退到完整 README；0.4.4 的发布包里缺少这些文件，本版补齐
