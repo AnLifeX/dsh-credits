@@ -421,6 +421,10 @@ OpenCode Go 供应商绑定的密钥解析顺序：DSH 供应商配置的凭证�
 
 ## 更新记录
 
+### 0.4.7
+
+- 修复 DSH `0.3.0` 下保存设置报 `config-persistence-unavailable` 的问题：配置编辑器同时支持按新版 `ctx.fiber.entry` 与旧版 `entry.fiber` 匹配 Loader 条目，并补充双模式冒烟测试（PR #1）
+
 ### 0.4.6
 
 - 适配 DSH `0.3.0`（含 `0.3.0-alpha.1` 起至 `0.3.0` 系列）：扩展兼容声明，兼容 `settings.describe()` 与异步 `sessionProjections.register()` 生命周期，并支持 DeepSeek `/anthropic` Base URL 的余额地址推导
