@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   apply,
+  Config,
   buildCustomHttpRequest,
   buildProviderQuotaAdapter,
   collectQuotaFields,
@@ -986,6 +987,113 @@ assert.equal(resGetConfig.data.config.showPopover, true)
   assert.equal(restarted.showDock, false)
   assert.deepEqual(restarted.providerPrices, savedPrices)
   console.log('durable save / restart / failed write / price validation passed')
+
+  // DSH 0.3.0 兼容: settings 只有 describe()（无 get()），sessionProjections.register() 返回 Promise<ProjectionHandle>
+  const v03Routes = new Map()
+  const v03EffectCleanups = []
+  const v03DisposedProjections = []
+  const v03RegisteredKeys = []
+  const v03Ctx = {
+    get(key) {
+      if (key === 'credentials') {
+        return {
+          async resolve(ref) {
+            if (ref === 'DEEPSEEK_ALT_KEY') return { value: 'sk-ds-alt', source: 'file' }
+            return undefined
+          },
+        }
+      }
+      if (key === 'llm') {
+        return {
+          listProviders: () => [
+            { id: 'deepseek-official', name: 'DeepSeek Official' },
+            { id: 'go-v03', name: 'Go v0.3' },
+            { id: 'zai', name: 'Z.AI' },
+          ],
+          listConfigurableProviders: () => [
+            { provider: 'deepseek-official', displayName: 'DeepSeek API', settingsNs: 'llm-deepseek', settingsPath: [] },
+            { provider: 'go-v03', displayName: 'Go v0.3', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'go-v03'] },
+            { provider: 'zai', displayName: 'Z.AI', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'zai'], defaultBaseURL: 'https://api.z.ai/api/coding/paas/v4' },
+          ],
+        }
+      }
+      if (key === 'settings') {
+        return {
+          describe: () => [
+            { ns: 'llm-deepseek', value: { baseURL: 'https://api.deepseek.com/anthropic', apiKeyEnv: 'DEEPSEEK_ALT_KEY' } },
+            { ns: 'llm-pi-ai', value: { providers: { 'go-v03': { baseURL: 'https://opencode.ai/zen/go/v1', apiKeyEnv: 'GO_V03_KEY' } } } },
+          ],
+        }
+      }
+      return undefined
+    },
+    logger: { warn() {}, info() {}, error() {} },
+    on: () => () => {},
+    effect: (fn) => {
+      const cleanup = fn()
+      if (typeof cleanup === 'function') v03EffectCleanups.push(cleanup)
+    },
+    inject(keys, fn) {
+      if (keys.includes('webServer')) {
+        fn({
+          effect: (cb) => { cb() },
+          webServer: { register: (def) => v03Routes.set(def.path, def.handler) },
+        })
+      }
+      if (keys.includes('sessionProjections')) {
+        fn({
+          effect: (cb) => {
+            const cleanup = cb()
+            if (typeof cleanup === 'function') v03EffectCleanups.push(cleanup)
+          },
+          sessionProjections: {
+            register(proj) {
+              v03RegisteredKeys.push(proj.key)
+              return Promise.resolve({
+                async dispose() {
+                  v03DisposedProjections.push(proj.key)
+                },
+              })
+            },
+          },
+        })
+      }
+    },
+  }
+  apply(v03Ctx, Config({}))
+  await new Promise((resolve) => setImmediate(resolve))
+  const v03ConfigHandler = v03Routes.get('/query-credits/config')
+  const v03Res = await new Promise((resolve, reject) => {
+    const req = new EventEmitter()
+    req.method = 'GET'
+    req.url = '/query-credits/config'
+    let body = ''
+    const res = {
+      writeHead() {},
+      end(chunk) {
+        if (chunk) body += chunk
+        resolve(JSON.parse(body))
+      },
+    }
+    Promise.resolve(v03ConfigHandler(req, res)).catch(reject)
+  })
+  const v03Ds = v03Res.config.dshProviders.find((p) => p.id === 'deepseek-official')
+  const v03Go = v03Res.config.dshProviders.find((p) => p.id === 'go-v03')
+  const v03Zai = v03Res.config.dshProviders.find((p) => p.id === 'zai')
+  assert.equal(v03Ds?.baseURL, 'https://api.deepseek.com/anthropic', 'DSH 0.3 settings.describe() must populate llm-deepseek baseURL')
+  assert.equal(v03Ds?.authRef, 'DEEPSEEK_ALT_KEY', 'DSH 0.3 settings.describe() must populate llm-deepseek apiKeyEnv')
+  assert.equal(v03Go?.baseURL, 'https://opencode.ai/zen/go/v1', 'DSH 0.3 settings.describe() must populate llm-pi-ai baseURL')
+  assert.equal(v03Go?.authRef, 'GO_V03_KEY', 'DSH 0.3 settings.describe() must populate llm-pi-ai apiKeyEnv')
+  assert.equal(v03Go?.templateId, 'opencode-go')
+  assert.equal(v03Zai?.baseURL, 'https://api.z.ai/api/coding/paas/v4', 'DSH 0.3 defaultBaseURL fallback must work when profile baseURL is omitted')
+  assert.equal(v03Zai?.templateId, 'zhipu-en-coding')
+  const v03Adapter = buildProviderQuotaAdapter(v03Ds, { providerId: 'deepseek-official', enabled: true, sourceType: 'auto' })
+  assert.equal(v03Adapter?.request?.url, 'https://api.deepseek.com/user/balance', 'DeepSeek /anthropic baseURL must map to /user/balance')
+  assert.deepEqual(v03RegisteredKeys.sort(), ['liveTokenUsage', 'queryCreditsCost'])
+  for (const cleanup of v03EffectCleanups) cleanup()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(v03DisposedProjections.sort(), ['liveTokenUsage', 'queryCreditsCost'], 'async ProjectionHandle disposers must run on cleanup')
+  console.log('DSH 0.3 settings.describe() & async sessionProjections.register() passed')
   console.log('ALL CONFIG API TESTS PASSED')
   assert.ok(testHome.startsWith(join(tmpdir(), 'dsh-credits-test-')))
   await rm(testHome, { recursive: true, force: true })

@@ -385,7 +385,7 @@ const providerTemplateUrl = (provider, sourceType, templateId, defaultUrl) => {
   if (!baseURL) return defaultUrl
   if (templateId === 'deepseek') {
     const url = new URL(baseURL)
-    if (!/\/user\/balance$/i.test(url.pathname)) url.pathname = `${url.pathname.replace(/\/v1$/i, '').replace(/\/+$/, '')}/user/balance`
+    if (!/\/user\/balance$/i.test(url.pathname)) url.pathname = `${url.pathname.replace(/\/(?:anthropic(?:\/v1)?|v1)$/i, '').replace(/\/+$/, '')}/user/balance`
     return url.toString()
   }
   if (templateId === 'opencode-go') return /\/usage$/i.test(baseURL) ? baseURL : `${baseURL}/usage`
@@ -1826,13 +1826,34 @@ export function apply(ctx, config) {
   const getDshProviders = () => {
     const llm = ctx.get('llm')
     const settings = ctx.get('settings')
+    let describedSections = null
+    const readSettingsSection = (ns) => {
+      if (!ns || !settings) return undefined
+      if (typeof settings.get === 'function') return settings.get(ns)
+      if (typeof settings.describe === 'function') {
+        if (describedSections === null) {
+          describedSections = new Map()
+          try {
+            for (const descriptor of settings.describe() ?? []) {
+              if (descriptor && typeof descriptor.ns === 'string') describedSections.set(descriptor.ns, descriptor.value)
+            }
+          } catch {
+            /* settings.describe 失败时保留空映射，避免影响其余供应商 */
+          }
+        }
+        return describedSections.get(ns)
+      }
+      return undefined
+    }
     const live = new Map((llm?.listProviders?.() ?? []).map((provider) => [provider.id, provider]))
     const directory = llm?.listConfigurableProviders?.() ?? []
     const rows = new Map()
     for (const entry of directory) {
-      const section = settings?.get?.(entry.settingsNs)
+      const section = readSettingsSection(entry.settingsNs)
       const profile = readPath(section, entry.settingsPath) ?? {}
-      const baseURL = typeof profile?.baseURL === 'string' ? profile.baseURL : ''
+      const baseURL = typeof profile?.baseURL === 'string' && profile.baseURL
+        ? profile.baseURL
+        : (typeof entry.defaultBaseURL === 'string' ? entry.defaultBaseURL : '')
       const template = matchQuotaTemplateForProvider(entry.provider, baseURL)
       const quotaTemplate = template ? getQuotaSourceTemplate(template.id) : null
       rows.set(entry.provider, {
@@ -1867,15 +1888,15 @@ export function apply(ctx, config) {
         quotaAutoEnabled: quotaTemplate?.autoEnable !== false,
       })
     }
-    const deepseek = settings?.get?.('llm-deepseek')
+    const deepseek = readSettingsSection('llm-deepseek')
     if (deepseek && typeof deepseek === 'object') {
       rows.set('deepseek-official', {
         id: 'deepseek-official',
         name: live.get('deepseek-official')?.name || 'DeepSeek Official',
         configured: live.has('deepseek-official'),
         settingsNs: 'llm-deepseek',
-        baseURL: typeof deepseek.baseURL === 'string' ? deepseek.baseURL : 'https://api.deepseek.com',
-        authRef: typeof deepseek.apiKeyEnv === 'string' ? deepseek.apiKeyEnv : 'DEEPSEEK_API_KEY',
+        baseURL: typeof deepseek.baseURL === 'string' && deepseek.baseURL ? deepseek.baseURL : 'https://api.deepseek.com',
+        authRef: typeof deepseek.apiKeyEnv === 'string' && deepseek.apiKeyEnv ? deepseek.apiKeyEnv : 'DEEPSEEK_API_KEY',
         credentialMode: 'reference',
         templateId: 'deepseek',
         builtin: true,
@@ -3094,12 +3115,38 @@ export function apply(ctx, config) {
 
   // 可选 sessionProjections: 会话花费投影 (使用动态 getter)
   ctx.inject(['sessionProjections'], (projectionCtx) => {
-    let disposers = []
+    let disposed = false
+    const disposers = []
+    const disposeAll = (list) => {
+      for (const dispose of list) {
+        try {
+          const result = dispose()
+          if (result && typeof result.catch === 'function') result.catch(() => {})
+        } catch { /* 卸载失败不影响其它清理 */ }
+      }
+    }
     const registerUnit = (unit) => {
       const ret = projectionCtx.sessionProjections.register(unit)
-      if (typeof ret === 'function') return ret
-      if (ret && typeof ret.dispose === 'function') return () => ret.dispose()
-      return null
+      let handleDisposer = null
+      const syncDisposer = typeof ret === 'function'
+        ? ret
+        : (ret && typeof ret.dispose === 'function' ? () => ret.dispose() : null)
+      if (ret && typeof ret.then === 'function') {
+        Promise.resolve(ret).then((handle) => {
+          const resolvedDisposer = typeof handle === 'function'
+            ? handle
+            : (handle && typeof handle.dispose === 'function' ? () => handle.dispose() : null)
+          if (disposed) {
+            if (resolvedDisposer && !syncDisposer) disposeAll([resolvedDisposer])
+            return
+          }
+          handleDisposer = resolvedDisposer
+        }, (error) => {
+          if (!disposed) ctx.logger?.warn?.('dsh-credits: 异步注册 session projection 失败', error)
+        })
+      }
+      if (!syncDisposer && !(ret && typeof ret.then === 'function')) return null
+      return () => (handleDisposer ?? syncDisposer)?.()
     }
     // 事务式挂载：先把新单元全部注册成功，再释放旧单元；任何一步失败都回滚到旧单元，
     // 避免出现“旧单元已 dispose、新单元没注册上”导致 TPS / 花费整段消失。
@@ -3111,19 +3158,25 @@ export function apply(ctx, config) {
           if (dispose) next.push(dispose)
         }
       } catch (error) {
-        for (const dispose of next) {
-          try { dispose() } catch { /* 回滚失败也保留旧单元 */ }
-        }
+        disposeAll(next)
         ctx.logger?.warn?.('dsh-credits: 注册 session projection 失败，已保留旧单元', error)
         return false
       }
-      const previous = disposers
-      disposers = next
-      for (const dispose of previous) {
-        try { dispose() } catch { /* 新单元已生效，旧单元卸载失败无碍 */ }
-      }
+      const previous = disposers.splice(0, disposers.length, ...next)
+      disposeAll(previous)
       return true
     }
-    mount()
+    if (typeof projectionCtx.effect === 'function') {
+      projectionCtx.effect(() => {
+        disposed = false
+        mount()
+        return () => {
+          disposed = true
+          disposeAll(disposers.splice(0))
+        }
+      }, 'dsh-credits: session projections')
+    } else {
+      mount()
+    }
   })
 }
